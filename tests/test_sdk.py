@@ -20,6 +20,14 @@ URL = SD["url"]
 PATIENT = {"resourceType": "Patient", "birthDate": "2000-01-01"}
 
 
+def package_root(test):
+    # Run cleanup after the test frame releases its managers and the registry
+    # shuts down. Windows cannot unlink an open SQLite database.
+    directory = tempfile.TemporaryDirectory()
+    test.addCleanup(directory.cleanup)
+    return directory.name
+
+
 def registry(test):
     files = {}
 
@@ -92,19 +100,19 @@ def registry(test):
 class TestPackages(unittest.TestCase):
     @unittest.skipUnless(HAS_MANAGER, "requires canonical extra")
     def test_install(self):
-        with tempfile.TemporaryDirectory() as root:
-            manager = PackageManager(root, registry=registry(self))
-            with self.assertRaises(FileNotFoundError):
-                manager.install("demo.child", "1.0.0", offline=True)
-            child = manager.install("demo.child", "1.0.0")
-            cached = PackageManager(root, registry="http://127.0.0.1:1")
-            self.assertEqual(child, cached.install("demo.child", "1.0.0", offline=True))
-            parent = cached.install("demo.parent", "1.0.0", offline=True)
-            engine = Fhir(packages=[child, parent])
-            self.assertTrue(engine.validate(PATIENT, profile=URL + "-child"))
-            self.assertFalse(
-                engine.validate({"resourceType": "Patient"}, profile=URL + "-child")
-            )
+        root = package_root(self)
+        manager = PackageManager(root, registry=registry(self))
+        with self.assertRaises(FileNotFoundError):
+            manager.install("demo.child", "1.0.0", offline=True)
+        child = manager.install("demo.child", "1.0.0")
+        cached = PackageManager(root, registry="http://127.0.0.1:1")
+        self.assertEqual(child, cached.install("demo.child", "1.0.0", offline=True))
+        parent = cached.install("demo.parent", "1.0.0", offline=True)
+        engine = Fhir(packages=[child, parent])
+        self.assertTrue(engine.validate(PATIENT, profile=URL + "-child"))
+        self.assertFalse(
+            engine.validate({"resourceType": "Patient"}, profile=URL + "-child")
+        )
 
     @unittest.skipUnless(HAS_MANAGER, "requires canonical extra")
     def test_invalid_specs(self):
@@ -181,8 +189,8 @@ class TestNativeAsync(unittest.IsolatedAsyncioTestCase):
 
     @unittest.skipUnless(HAS_MANAGER, "requires canonical extra")
     async def test_install_async(self):
-        with tempfile.TemporaryDirectory() as root:
-            manager = PackageManager(root, registry=registry(self))
-            path = await manager.install_async("demo.parent", "1.0.0")
-            engine = await AsyncFhir.create(packages=[path])
-            self.assertTrue(await engine.validate(PATIENT, profile=URL))
+        root = package_root(self)
+        manager = PackageManager(root, registry=registry(self))
+        path = await manager.install_async("demo.parent", "1.0.0")
+        engine = await AsyncFhir.create(packages=[path])
+        self.assertTrue(await engine.validate(PATIENT, profile=URL))
