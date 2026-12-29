@@ -2,7 +2,7 @@
 
 Query FHIR JSON with [FHIRPath](https://github.com/octofhir/fhirpath-rs) and
 validate resources with [FHIRSchema](https://github.com/octofhir/fhirschema-rs).
-Both run locally. The validator uses the same FHIRPath engine to check invariants.
+Queries and validation run locally. The validator uses the same FHIRPath engine to check invariants.
 
 **Development preview.** Build from source with CPython 3.10+ (standard GIL build),
 stable Rust and a native linker. This project has no PyPI release yet.
@@ -43,6 +43,54 @@ observation = {
 report = fhir.validate(observation)
 assert any(e.get("constraint-key") == "obs-6" for e in report.errors)
 ```
+
+## Parse once for repeated work
+
+```python
+from octofhir import Fhir
+
+engine = Fhir("R4")
+patient = {"resourceType": "Patient", "name": [{"given": ["Ada"]}]}
+snapshot = engine.parse(patient)
+patient["name"].clear()
+assert engine.evaluate("name.given", snapshot) == ["Ada"]
+assert engine.validate(snapshot).valid
+assert all(engine.validate_many([snapshot, snapshot]))
+```
+
+`parse` takes an immutable snapshot of a dict, Inkgen model, JSON string or
+UTF-8 bytes. You can share a `ParsedResource` across threads and between
+`Fhir` and `AsyncFhir`. The first query builds a second, FHIRPath-specific
+representation. Subsequent queries for that release reuse it. A different
+release rebuilds the query input with its own metadata. Validation shares the
+original JSON tree. Keep raw inputs for one-off calls and release snapshots
+when done to free both representations.
+
+## Install an implementation guide
+
+Installation is the explicit network step. [Canonical Manager](https://github.com/octofhir/canonical-manager-rs)
+resolves dependencies and stores packages locally. Use a trusted registry
+and an exact version. The default cache is `~/.cache/octofhir`.
+
+```py
+from octofhir import Fhir, PackageManager
+
+manager = PackageManager(cache_dir=".my-fhir-cache")
+guide = manager.install("hl7.fhir.us.core", "6.1.0")
+engine = Fhir("R4", packages=[guide])
+url = "http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient"
+assert not engine.validate({"resourceType": "Patient"}, profile=url).valid
+```
+
+`install` returns the requested package directory. Use
+`await manager.install_async(name, version)` in asyncio. Both support
+`offline=True` to materialize a cached package without contacting a registry.
+A cache miss raises `FileNotFoundError`. To activate a parent profile from
+a dependency, retrieve its directory with `offline=True` and pass both paths
+to `Fhir(packages=[guide, parent])`. Only explicitly supplied directories
+are loaded into the validator. Reuse one manager per cache and separate
+caches for different registry sources. Pass `registry="https://..."` for a
+custom npm-compatible registry.
 
 ## Validate against a local profile
 
@@ -98,9 +146,12 @@ asyncio.run(main())
 
 You can also wrap an existing instance with `AsyncFhir(fhir)`. Await
 `evaluate`, `validate` or `validate_many`. Both batch APIs accept synchronous
-and asynchronous iterables. The asyncio adapter uses the default thread
-executor. Cancelling a caller stops scheduling further chunks. An already
-running native call can finish. Avoid mutating records while work is in flight.
+and asynchronous iterables. Use `await engine.parse(record)` for repeated
+work. Native Tokio futures drive package installation, parsing, evaluation
+and validation. File reads, synchronous Python iterators and model serialization
+run on blocking workers. Cancelling a caller stops scheduling further chunks.
+A running CPU-bound operation or a blocking callback may finish before
+cancellation takes effect. Avoid mutating inputs while work is in flight.
 
 ## Inkgen models
 
