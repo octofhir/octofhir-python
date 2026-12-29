@@ -1,7 +1,8 @@
 # OctoFHIR for Python
 
-Query and validate FHIR resources, run FML transformations and convert UCUM
-units locally. The Python SDK uses the OctoFHIR Rust engines.
+Query and validate FHIR resources, project rows with SQL on FHIR, run FML
+transformations and convert UCUM units locally. The Python SDK uses the
+OctoFHIR Rust engines.
 
 **Release candidate 0.1.0rc1.** No PyPI release yet. For a source install,
 use CPython 3.10+ (standard GIL build), stable Rust and a native linker.
@@ -71,6 +72,80 @@ representation. Subsequent queries for that release reuse it. A different
 release rebuilds the query input with its own metadata. Validation shares the
 original JSON tree. Keep raw inputs for one-off calls and release snapshots
 when done to free both representations.
+
+## Project rows with SQL on FHIR
+
+Compile a ViewDefinition once and reuse it across batches. This example
+produces one row per name, keeping the patient ID on each row.
+
+```python
+from octofhir import sof
+
+view = sof.ViewDefinition({
+    "resource": "Patient",
+    "select": [
+        {"column": [{"name": "patient_id", "path": "id"}]},
+        {"forEach": "name", "column": [{"name": "family", "path": "family"}]},
+    ],
+})
+result = view.run([{
+    "resourceType": "Patient",
+    "id": "p1",
+    "name": [{"family": "Lee"}, {"family": "Chen"}],
+}])
+assert result.columns == ["patient_id", "family"]
+assert result.rows == [
+    {"patient_id": "p1", "family": "Lee"},
+    {"patient_id": "p1", "family": "Chen"},
+]
+```
+
+Pass an iterable of individual resources, including parsed snapshots. Resources
+of other types are skipped. A missing resource type or a failing projection
+raises an error. Validate resources separately when conformance matters.
+The Rust engine runs in memory without a database or terminology service.
+
+Use `view.iter_rows(resources, batch_size=256)` to stream rows. The batch size
+limits input resources, so a single batch can produce many rows. In asyncio,
+`await view.run_async(resources)` and `async for row in view.iter_rows_async(resources)`
+accept both synchronous and asynchronous iterables.
+
+### Generate SQL for PostgreSQL or DuckDB
+
+The same view can produce a SELECT query and a destination table definition.
+These methods return SQL strings and open no database connections.
+
+```python
+postgres_sql = view.to_sql()
+duckdb_sql = view.to_sql(
+    "duckdb", schema="demo", table="Source",
+    resource_column="body", status_column="state",
+)
+ddl = view.to_ddl("patient_names", dialect="duckdb")
+assert 'FROM "patient"' in postgres_sql
+assert 'FROM "demo"."Source"' in duckdb_sql
+assert 'CREATE TABLE "patient_names"' in ddl
+```
+
+- The source defaults to the lowercased resource type, with a `resource` column
+  of type JSONB on PostgreSQL or JSON on DuckDB. The query filters by
+  `resourceType`, so a source may contain mixed resource types.
+- For versioned tables, pass the row status column explicitly. This adds
+  `<> 'deleted'`, which also excludes NULL statuses. By default all statuses
+  are eligible. Apply authorization and version selection in your source view.
+- Names use ASCII letters, digits and underscores, cannot begin with a digit
+  and must fit in 63 characters. Pass the schema separately. Source identifiers
+  are double quoted and preserve case on PostgreSQL.
+- Untyped scalars and collections use JSONB or JSON in the output table.
+  Specify a column `type` to request a scalar SQL type.
+- SQL generation supports a subset of in-memory FHIRPath. Unsupported functions
+  raise `ValueError`. Review queries before executing them, use trusted view
+  definitions and set appropriate database limits. SQL results are unordered
+  unless the caller specifies an order.
+
+Run `python scripts/check_sql.py` to compare an example with the in-memory
+result on DuckDB and a temporary, socket-only PostgreSQL cluster. It needs
+`duckdb`, `initdb`, `pg_ctl` and `psql` on PATH on a Unix system.
 
 ## Map a Patient with FML
 

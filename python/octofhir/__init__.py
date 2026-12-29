@@ -174,6 +174,16 @@ async def _chunks(resources, size):
             yield chunk
 
 
+async def _wire_chunks(resources, size):
+    async for chunk in _chunks(resources, size):
+        # The chunk is private. Avoid a second list for native inputs.
+        if not all(
+            isinstance(item, (bytes, str, dict, ParsedResource)) for item in chunk
+        ):
+            chunk = await _worker(lambda batch: list(map(_wire, batch)), chunk)
+        yield chunk
+
+
 class AsyncFhir:
     """Asyncio facade over native Tokio futures."""
 
@@ -217,12 +227,7 @@ class AsyncFhir:
         """Pull another chunk only after consuming the current one."""
         if batch_size < 1:
             raise ValueError("batch_size must be positive")
-        async for chunk in _chunks(resources, batch_size):
-            # The chunk is private. Avoid a second list for native inputs.
-            if not all(
-                isinstance(item, (bytes, str, dict, ParsedResource)) for item in chunk
-            ):
-                chunk = await _worker(lambda batch: list(map(_wire, batch)), chunk)
+        async for chunk in _wire_chunks(resources, batch_size):
             raw = await self._engine.validate_many_async(chunk, profile)
             for report in raw:
                 yield _report(report)

@@ -7,7 +7,7 @@ name = "octofhir"
 readme = "README.md"
 dynamic = ["version"]
 requires-python = ">=3.10"
-description = "FHIRPath, FHIRSchema validation, FML transformations and UCUM conversions for Python"
+description = "FHIRPath, FHIRSchema validation, SQL on FHIR, FML transformations and UCUM conversions for Python"
 license = "MIT OR Apache-2.0"
 keywords = ["fhir", "fhirpath", "fhirschema", "hl7", "fml", "ucum"]
 

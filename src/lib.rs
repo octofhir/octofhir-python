@@ -1,6 +1,7 @@
 mod input;
 mod mapping;
 mod profiles;
+mod sof;
 mod units;
 use input::Input;
 use input::ParsedResource;
@@ -264,6 +265,7 @@ fn blocking(py: Python<'_>, callback: Py<PyAny>) -> PyResult<Bound<'_, PyAny>> {
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     mapping::register(module)?;
     units::register(module)?;
+    module.add_class::<sof::CompiledViewDefinition>()?;
     module.add_function(wrap_pyfunction!(blocking, module)?)?;
     module.add_class::<ParsedResource>()?;
     module.add_function(wrap_pyfunction!(parse_async, module)?)?;
