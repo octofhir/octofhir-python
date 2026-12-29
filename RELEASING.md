@@ -40,3 +40,16 @@ python scripts/test_wheels.py "$out"
 The script installs from local wheels only. It tests the base SDK in a clean
 environment and repeats in another using the `canonical` extra. The registry
 tests use a temporary loopback server. Use the workflow artifacts for distribution.
+
+## Trusted Publishing
+
+Register both projects on PyPI with GitHub owner `octofhir`, repository
+`octofhir-python`, workflow `publish.yml` and environment `pypi`. Restrict
+the GitHub environment to the `main` branch.
+
+On main, dispatch **Publish verified Python packages** with the candidate
+run ID and exact Python version. Leave the dry run enabled first. Review the
+eight checksums, then dispatch again with the same inputs and dry run disabled.
+Only the publish job can request OIDC tokens. It compares the Linux backend
+wheel from PyPI with the candidate before releasing the SDK. If retrying a
+partial release, use the original candidate run and verify all PyPI hashes.

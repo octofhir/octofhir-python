@@ -1,0 +1,121 @@
+name: Publish verified Python packages
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Build PyPI candidates run ID on main
+        required: true
+        type: string
+      version:
+        description: Exact Python version to publish
+        required: true
+        type: string
+      dry_run:
+        description: Verify artifacts without publishing
+        default: true
+        type: boolean
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency: pypi-release
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      RUN_ID: ${{ inputs.run_id }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check origin and contents of the candidate commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?$ ]]
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '
+            select(.path == ".github/workflows/release-check.yml" and
+              .head_branch == "main" and .event == "workflow_dispatch" and
+              .conclusion == "success") | .head_sha')
+          git merge-base --is-ancestor "$sha" HEAD
+          git diff --exit-code "$sha" HEAD -- . ':!.github/workflows/publish.yml' ':!RELEASING.md'
+          echo "Candidate commit $sha"
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          pattern: octofhir-*-latest
+          merge-multiple: true
+          path: dist
+      - name: Check both distribution sets
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          platforms = ('macosx_11_0_arm64', 'manylinux_2_28_x86_64', 'win_amd64')
+          expected = set()
+          for name in ('octofhir', 'octofhir_canonical'):
+              stem = name + '-' + os.environ['VERSION']
+              expected.add(stem + '.tar.gz')
+              expected.update(f'{stem}-cp310-abi3-{p}.whl' for p in platforms)
+          files = {p.name for p in Path('dist').iterdir() if p.is_file()}
+          if files != expected:
+              raise SystemExit(f'Unexpected or missing files {files ^ expected}')
+          PY
+          python -m pip install twine
+          python -m twine check --strict dist/*
+          python scripts/test_wheels.py dist
+          mkdir backend sdk
+          mv dist/octofhir_canonical-* backend/
+          mv dist/octofhir-* sdk/
+          sha256sum backend/* sdk/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified
+          overwrite: true
+          path: |
+            backend/
+            sdk/
+          if-no-files-found: error
+
+  publish:
+    if: "!inputs.dry_run"
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: verified
+          merge-multiple: true
+      - name: Publish Canonical Manager
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: backend/
+          skip-existing: true
+      - name: Wait for the exact backend wheel on PyPI
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          for attempt in {1..20}; do
+            if python -m pip download --no-cache-dir --no-deps --only-binary=:all: --index-url https://pypi.org/simple -d fetched "octofhir-canonical==$VERSION"; then
+              cmp fetched/*.whl backend/*manylinux*.whl
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - name: Publish SDK
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: sdk/
+          skip-existing: true
