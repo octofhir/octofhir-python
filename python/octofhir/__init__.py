@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from ._native import Engine as _Engine
-from ._native import Manager as _Manager
 from ._native import ParsedResource, blocking, parse_async
 from ._packages import definition, load_package
 
@@ -58,6 +57,14 @@ class PackageManager:
     def __init__(
         self, cache_dir: str | Path | None = None, *, registry: str | None = None
     ):
+        try:
+            from octofhir_canonical import Manager as _Manager
+        except ModuleNotFoundError as exc:
+            if exc.name != "octofhir_canonical":
+                raise
+            raise ImportError(
+                'PackageManager requires the optional backend. Install "octofhir[canonical]".'
+            ) from exc
         root = (
             Path(cache_dir)
             if cache_dir is not None

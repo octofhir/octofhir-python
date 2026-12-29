@@ -21,19 +21,19 @@ jobs:
         with:
           components: rustfmt, clippy
       - run: cargo fmt --check
+      - run: cargo fmt --manifest-path canonical/Cargo.toml --check
+      - run: cargo clippy --locked --manifest-path canonical/Cargo.toml --all-targets -- -D warnings
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Build the stable ABI wheel
+      - name: Build both wheels and check metadata
         run: |
-          python -m pip install 'maturin>=1.10,<2'
-          maturin build --profile dev -i python
-      - name: Test the installed wheel on Python 3.10
-        run: |
-          python -m pip install target/wheels/*.whl
-          python -m unittest discover -s tests -v
+          python -m pip install 'maturin>=1.10,<2' twine
+          for manifest in Cargo.toml canonical/Cargo.toml; do
+            maturin build --manifest-path "$manifest" --locked --profile dev -i python --out "$PWD/dist"
+            maturin sdist --manifest-path "$manifest" --out "$PWD/dist"
+          done
+          python -m twine check --strict dist/*
+      - run: python scripts/test_wheels.py dist
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
-      - name: Test the same wheel on Python 3.14
-        run: |
-          python -m pip install target/wheels/*.whl
-          python -m unittest discover -s tests -v
+      - run: python scripts/test_wheels.py dist

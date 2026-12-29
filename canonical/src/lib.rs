@@ -1,4 +1,6 @@
-use crate::invalid;
+fn invalid(e: impl std::fmt::Display) -> PyErr {
+    pyo3::exceptions::PyValueError::new_err(e.to_string())
+}
 use octofhir_canonical_core::{CanonicalManager, FcmConfig, PackageSpec};
 use pyo3::{
     exceptions::{PyFileNotFoundError, PyRuntimeError},
@@ -12,7 +14,7 @@ fn failure(e: impl std::fmt::Display) -> PyErr {
     PyRuntimeError::new_err(e.to_string())
 }
 
-#[pyclass(frozen, module = "octofhir._native")]
+#[pyclass(frozen, module = "octofhir_canonical")]
 pub struct Manager {
     config: FcmConfig,
     manager: OnceCell<CanonicalManager>,
@@ -122,4 +124,9 @@ impl Drop for Manager {
             drop(manager);
         }
     }
+}
+
+#[pymodule]
+fn octofhir_canonical(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<Manager>()
 }

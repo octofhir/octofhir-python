@@ -5,3 +5,5 @@ __pycache__/
 *.pyd
 *.egg-info/
 .pytest_cache/
+/canonical/target/
+/dist/

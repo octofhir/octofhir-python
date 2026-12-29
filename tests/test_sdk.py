@@ -6,10 +6,13 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
 from octofhir import AsyncFhir, Fhir, PackageManager, ParsedResource
+
+HAS_MANAGER = find_spec("octofhir_canonical") is not None
 
 IG = Path(__file__).resolve().parents[1] / "examples/ig"
 SD = json.loads(next(IG.glob("StructureDefinition*.json")).read_bytes())
@@ -87,6 +90,7 @@ def registry(test):
 
 
 class TestPackages(unittest.TestCase):
+    @unittest.skipUnless(HAS_MANAGER, "requires canonical extra")
     def test_install(self):
         with tempfile.TemporaryDirectory() as root:
             manager = PackageManager(root, registry=registry(self))
@@ -102,6 +106,7 @@ class TestPackages(unittest.TestCase):
                 engine.validate({"resourceType": "Patient"}, profile=URL + "-child")
             )
 
+    @unittest.skipUnless(HAS_MANAGER, "requires canonical extra")
     def test_invalid_specs(self):
         with tempfile.TemporaryDirectory() as root:
             manager = PackageManager(root)
@@ -113,6 +118,11 @@ class TestPackages(unittest.TestCase):
             ]:
                 with self.assertRaises(ValueError):
                     manager.install(name, version, offline=True)
+
+    @unittest.skipIf(HAS_MANAGER, "only for the standalone wheel")
+    def test_missing_backend(self):
+        with self.assertRaisesRegex(ImportError, r"octofhir\[canonical\]"):
+            PackageManager()
 
     def test_snapshot(self):
         engine = Fhir(packages=[IG])
@@ -169,6 +179,7 @@ class TestNativeAsync(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(consumed, [0, 1])
         self.assertTrue(await engine.validate(PATIENT))
 
+    @unittest.skipUnless(HAS_MANAGER, "requires canonical extra")
     async def test_install_async(self):
         with tempfile.TemporaryDirectory() as root:
             manager = PackageManager(root, registry=registry(self))

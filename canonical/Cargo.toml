@@ -1,0 +1,18 @@
+[package]
+name = "octofhir-canonical-python"
+version = "0.1.0-rc.1"
+edition = "2024"
+publish = false
+repository = "https://github.com/octofhir/octofhir-python"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "octofhir_canonical"
+crate-type = ["cdylib"]
+
+[dependencies]
+octofhir-canonical-core = { version = "=0.2.20", default-features = false, features = ["http", "sqlite"] }
+pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
+pyo3 = { version = "0.30", features = ["abi3-py310"] }
+semver = "1"
+tokio = { version = "1", features = ["rt-multi-thread"] }

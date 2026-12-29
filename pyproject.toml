@@ -7,9 +7,14 @@ name = "octofhir"
 readme = "README.md"
 dynamic = ["version"]
 requires-python = ">=3.10"
-description = "Offline FHIRPath queries and FHIRSchema validation for Python"
+description = "FHIRPath, FHIRSchema validation, FML transformations and UCUM conversions for Python"
 license = "MIT OR Apache-2.0"
-keywords = ["fhir", "fhirpath", "fhirschema", "hl7"]
+keywords = ["fhir", "fhirpath", "fhirschema", "hl7", "fml", "ucum"]
+
+classifiers = ["Development Status :: 4 - Beta", "Programming Language :: Rust", "Programming Language :: Python :: 3 :: Only"]
+
+[project.optional-dependencies]
+canonical = ["octofhir-canonical==0.1.0rc1"]
 
 [project.urls]
 Repository = "https://github.com/octofhir/octofhir-python"
@@ -18,3 +23,4 @@ Repository = "https://github.com/octofhir/octofhir-python"
 python-source = "python"
 module-name = "octofhir._native"
 locked = true
+exclude = ["canonical/**"]

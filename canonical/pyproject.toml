@@ -1,0 +1,21 @@
+[build-system]
+requires = ["maturin>=1.10,<2"]
+build-backend = "maturin"
+
+[project]
+name = "octofhir-canonical"
+readme = "README.md"
+dynamic = ["version"]
+requires-python = ">=3.10"
+description = "Optional Canonical Manager backend for the OctoFHIR Python SDK"
+license = "MIT OR Apache-2.0"
+keywords = ["fhir", "hl7", "canonical"]
+
+classifiers = ["Development Status :: 4 - Beta", "Programming Language :: Rust", "Programming Language :: Python :: 3 :: Only"]
+
+[project.urls]
+Repository = "https://github.com/octofhir/octofhir-python"
+
+[tool.maturin]
+module-name = "octofhir_canonical"
+locked = true

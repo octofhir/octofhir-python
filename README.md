@@ -1,15 +1,21 @@
 # OctoFHIR for Python
 
-Query FHIR JSON with [FHIRPath](https://github.com/octofhir/fhirpath-rs) and
-validate resources with [FHIRSchema](https://github.com/octofhir/fhirschema-rs).
-Queries and validation run locally. The validator uses the same FHIRPath engine to check invariants.
+Query and validate FHIR resources, run FML transformations and convert UCUM
+units locally. The Python SDK uses the OctoFHIR Rust engines.
 
-**Development preview.** Build from source with CPython 3.10+ (standard GIL build),
-stable Rust and a native linker. This project has no PyPI release yet.
+**Release candidate 0.1.0rc1.** No PyPI release yet. For a source install,
+use CPython 3.10+ (standard GIL build), stable Rust and a native linker.
 
 ```sh
 python -m pip install "git+https://github.com/octofhir/octofhir-python.git"
+# Optional registry downloads and package cache
+python -m pip install "git+https://github.com/octofhir/octofhir-python.git#subdirectory=canonical"
 ```
+
+For a local directory of built wheels, use
+`python -m pip install --no-index --find-links dist "octofhir[canonical]==0.1.0rc1"`.
+The standalone `octofhir` wheel includes all offline engines and local IG
+loading. The `canonical` extra adds the registry client and SQLite cache.
 
 ## Query and validate a Patient
 
@@ -66,9 +72,61 @@ release rebuilds the query input with its own metadata. Validation shares the
 original JSON tree. Keep raw inputs for one-off calls and release snapshots
 when done to free both representations.
 
+## Map a Patient with FML
+
+Compile one [FHIR Mapping Language](https://github.com/octofhir/fml-rs) map and reuse it.
+The expression in `where` runs through FHIRPath. The map keeps work email addresses.
+
+```python
+from octofhir import Fhir, fml
+
+source = """
+map "https://example.org/StructureMap/Contact" = "Contact"
+uses "http://hl7.org/fhir/StructureDefinition/Patient" alias Patient as source
+uses "http://hl7.org/fhir/StructureDefinition/Patient" alias Patient as target
+
+group Main(source src : Patient, target tgt : Patient) {
+  src.id as v -> tgt.id = v;
+  src.telecom as t where (t.system = 'email' and t.use = 'work') -> tgt.telecom = t;
+}
+"""
+assert not [d for d in fml.check(source) if d["severity"] == "error"]
+mapping = fml.Mapping(source, version="R4")
+engine = Fhir()
+contact = engine.parse({
+    "resourceType": "Patient", "id": "p1",
+    "telecom": [{"system": "email", "use": "work", "value": "ada@example.org"}],
+})
+result = mapping.transform(contact)
+assert result.target["telecom"][0]["value"] == "ada@example.org"
+assert engine.validate(result.target).valid
+```
+
+Call `await mapping.transform_async(contact)` in asyncio. Results include
+`target`, `warnings`, `log` and separately created resources in `produced`.
+Validation is explicit. `mapping.structure_map()` exports a StructureMap.
+Checking uses the embedded definitions for the chosen release. This API
+executes standalone maps without external imports or terminology services.
+
+## Convert UCUM units
+
+```python
+from octofhir import ucum
+
+assert ucum.validate("mg/dL")
+assert ucum.comparable("mg", "g")
+assert ucum.convert(500, "mg", "g") == 0.5
+converter = ucum.Converter("mg", "g")
+assert converter.convert_many([250, 500, 1000]) == [0.25, 0.5, 1.0]
+```
+
+Unit codes are case-sensitive. Conversion uses floating-point numbers.
+Invalid codes, incompatible dimensions and non-finite inputs raise `ValueError`
+during conversion. A converter can be reused after a failed call.
+
 ## Install an implementation guide
 
-Installation is the explicit network step. [Canonical Manager](https://github.com/octofhir/canonical-manager-rs)
+This section requires the optional `octofhir-canonical` backend. Installation is the explicit network step. [Canonical Manager](https://github.com/octofhir/canonical-manager-rs)
 resolves dependencies and stores packages locally. Use a trusted registry
 and an exact version. The default cache is `~/.cache/octofhir`.
 
@@ -197,6 +255,8 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install 'maturin>=1.10,<2'
 maturin develop
+# Optional backend
+maturin develop --manifest-path canonical/Cargo.toml
 python -m unittest discover -s tests -v
 ```
 

@@ -1,8 +1,9 @@
 [package]
 name = "octofhir-python"
-version = "0.1.0-dev.1"
+version = "0.1.0-rc.1"
 edition = "2024"
 publish = false
+repository = "https://github.com/octofhir/octofhir-python"
 license = "MIT OR Apache-2.0"
 
 [lib]
@@ -11,12 +12,15 @@ crate-type = ["cdylib"]
 
 [dependencies]
 async-trait = "0.1"
-octofhir-canonical-core = { version = "=0.2.20", default-features = false, features = ["http", "sqlite"] }
 pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
 octofhir-fhirpath = { version = "=0.5.19", default-features = false }
 octofhir-fhirschema = { version = "=0.4.5", default-features = false }
 pyo3 = { version = "0.30", features = ["abi3-py310"] }
 pythonize = "0.30"
-semver = "1"
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+fml-check = { version = "=0.2.10", default-features = false, features = ["fhirschema"] }
+fml-engine = { version = "=0.2.10", default-features = false, features = ["fhirpath"] }
+fml-model = "=0.2.10"
+fml-syntax = "=0.2.10"
+octofhir-ucum = { version = "=0.9.5", default-features = false, features = ["platform-math"] }

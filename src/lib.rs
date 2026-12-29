@@ -1,6 +1,7 @@
 mod input;
-mod packages;
+mod mapping;
 mod profiles;
+mod units;
 use input::Input;
 use input::ParsedResource;
 use octofhir_fhirpath::{EvaluationContext, FhirPathEngine, create_function_registry};
@@ -261,9 +262,10 @@ fn blocking(py: Python<'_>, callback: Py<PyAny>) -> PyResult<Bound<'_, PyAny>> {
 
 #[pymodule]
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    mapping::register(module)?;
+    units::register(module)?;
     module.add_function(wrap_pyfunction!(blocking, module)?)?;
     module.add_class::<ParsedResource>()?;
-    module.add_class::<packages::Manager>()?;
     module.add_function(wrap_pyfunction!(parse_async, module)?)?;
     module.add_class::<Engine>()
 }
