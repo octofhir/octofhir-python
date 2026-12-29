@@ -1,0 +1,39 @@
+name: Python bindings
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.10"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Build the stable ABI wheel
+        run: |
+          python -m pip install 'maturin>=1.10,<2'
+          maturin build --profile dev -i python
+      - name: Test the installed wheel on Python 3.10
+        run: |
+          python -m pip install target/wheels/*.whl
+          python -m unittest discover -s tests -v
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Test the same wheel on Python 3.14
+        run: |
+          python -m pip install target/wheels/*.whl
+          python -m unittest discover -s tests -v

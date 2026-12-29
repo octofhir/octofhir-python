@@ -1,0 +1,20 @@
+[build-system]
+requires = ["maturin>=1.10,<2"]
+build-backend = "maturin"
+
+[project]
+name = "octofhir"
+readme = "README.md"
+dynamic = ["version"]
+requires-python = ">=3.10"
+description = "Offline FHIRPath queries and FHIRSchema validation for Python"
+license = "MIT OR Apache-2.0"
+keywords = ["fhir", "fhirpath", "fhirschema", "hl7"]
+
+[project.urls]
+Repository = "https://github.com/octofhir/octofhir-python"
+
+[tool.maturin]
+python-source = "python"
+module-name = "octofhir._native"
+locked = true
