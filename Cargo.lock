@@ -720,6 +720,7 @@ dependencies = [
 name = "octofhir-python"
 version = "0.1.0-dev.1"
 dependencies = [
+ "async-trait",
  "octofhir-fhirpath",
  "octofhir-fhirschema",
  "pyo3",

@@ -44,21 +44,97 @@ report = fhir.validate(observation)
 assert any(e.get("constraint-key") == "obs-6" for e in report.errors)
 ```
 
+## Validate against a local profile
+
+The [example IG](examples/ig) requires a birth date. Run this example from
+the repository root. Pass the package directory, its parent containing
+`package/`, or a FHIR npm `.tgz` with `package/package.json`.
+
+```python
+from octofhir import Fhir
+
+profile = "https://example.org/StructureDefinition/PatientWithBirthDate"
+fhir = Fhir("R4", packages=["examples/ig"])
+records = [
+    {"resourceType": "Patient"},
+    {"resourceType": "Patient", "birthDate": "2000-01-01"},
+]
+assert fhir.validate(records[0]).valid
+reports = fhir.validate_many(records, profile=profile)
+assert [r.valid for r in reports] == [False, True]
+```
+
+Use `Fhir(profiles=[definition])` for individual constraint StructureDefinitions.
+Select a profile by its canonical URL or `url|version`. Omit `profile` for base
+validation, even if the resource declares `meta.profile`. Each engine accepts
+one definition per canonical URL. Use separate engines to compare IG versions.
+
+Pass dependencies as additional local packages. The loader reads constraint
+StructureDefinitions from top-level JSON files. It does not install dependencies,
+load terminology, or infer a complete IG validation environment. Missing parents
+in the selected profile's inheritance chain raise `ValueError`. Unrelated
+profiles in the same package can still be used. Use trusted local packages.
+Limits are 32 MiB per JSON entry and 256 MiB per package (uncompressed archive
+or total JSON size for directories).
+
+## Streams and asyncio
+
+`validate_many` returns a list in input order. `iter_validate` bounds the input
+and result buffers to roughly one chunk. The default chunk size is 128.
+Each chunk reuses a prepared plan for each distinct root. Invalid FHIR resources
+produce reports. Malformed inputs raise and interrupt the current chunk.
+
+```python
+import asyncio
+from octofhir import AsyncFhir
+
+async def main():
+    engine = await AsyncFhir.create("R4", packages=["examples/ig"])
+    async for report in engine.iter_validate(records, profile=profile, batch_size=2):
+        print(report.valid)
+
+asyncio.run(main())
+```
+
+You can also wrap an existing instance with `AsyncFhir(fhir)`. Await
+`evaluate`, `validate` or `validate_many`. Both batch APIs accept synchronous
+and asynchronous iterables. The asyncio adapter uses the default thread
+executor. Cancelling a caller stops scheduling further chunks. An already
+running native call can finish. Avoid mutating records while work is in flight.
+
+## Inkgen models
+
+[Inkgen](https://github.com/octofhir/inkgen) generates a separate typed Python
+package using Pydantic v2. After generating R4 models with `inkgen generate python`
+and adding the generated directory to your Python path, pass a model directly.
+
+```py
+from fhir import Patient
+from octofhir import Fhir
+
+patient = Patient(active=False, birth_date="2000-01-01")
+assert Fhir().evaluate("birthDate", patient) == ["2000-01-01"]
+```
+
+The adapter calls `model_dump(mode="json", by_alias=True, exclude_none=True)`.
+Only users of generated models need Pydantic. Plain dictionaries go directly
+into Rust without an intermediate JSON string. The binding still owns a Rust
+value tree and copies its strings.
+
 ## API and scope
 
 - Reuse `Fhir()` for R4 or select `"R4B"`, `"R5"` or `"R6"` (preview).
-  Calls are synchronous. Native evaluation and validation release the GIL.
+  Native evaluation and validation release the GIL after input conversion.
 - Pass a dictionary, JSON string or UTF-8 JSON bytes. Bytes avoid encoding a
-  dictionary in Python. Use JSON-compatible values and string keys.
+  dictionary if JSON is already available. Use JSON-compatible values and string keys.
 - `evaluate(expression, resource)` returns a list, including `[]` for an empty collection.
 - `validate(resource)` returns a `ValidationResult` with `valid`, `errors` and
   `warnings`. A report is truthy when valid. Diagnostics may include input data.
 - Malformed JSON, unknown resource types in validation and invalid expression
   syntax raise `ValueError`. A known resource with invalid fields returns a report.
 
-Validation covers the embedded base schemas and supported invariants.
-Custom implementation guides, remote reference resolution and terminology
-services are outside this preview. See the [validation coverage and limitations](https://github.com/octofhir/fhirschema-rs/blob/main/docs/OFFICIAL_VALIDATION.md).
+Validation covers embedded schemas, local constraints and supported invariants.
+Remote reference resolution and terminology services are outside this preview. See the [validation coverage and limitations](https://github.com/octofhir/fhirschema-rs/blob/main/docs/OFFICIAL_VALIDATION.md).
 
 ## Development
 

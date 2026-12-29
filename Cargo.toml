@@ -10,6 +10,7 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
+async-trait = "0.1"
 octofhir-fhirpath = { version = "=0.5.19", default-features = false }
 octofhir-fhirschema = { version = "=0.4.5", default-features = false }
 pyo3 = { version = "0.30", features = ["abi3-py310"] }
